@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What’s next: A2 planner</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#17253d;--dim:#5b6b83;--line:#cbd5e3;--pen:#1f4fbf;--hot:#b4232f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101826;--card:#192438;--ink:#e8eef8;--dim:#9fb0c9;--line:#31415e;--pen:#8fb0ff;--hot:#ff8b91;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+h1{font:700 1.9rem/1.15 Georgia,serif;margin:.5rem 0}
+h2{font:700 1.15rem Georgia,serif;margin:1.8rem 0 .5rem}
+p{margin:.3rem 0}.dim{color:var(--dim)}
+ul{list-style:none;padding:0;margin:0;background:var(--card);border:1px solid var(--line)}
+li{display:flex;gap:.75rem;padding:.6rem .75rem;border-bottom:1px solid var(--line);align-items:center}
+li:last-child{border:0}li b{min-width:6.2rem;font-variant-numeric:tabular-nums}
+li span{flex:1}.now{border-left:5px solid var(--pen);font-weight:700}.past{color:var(--dim)}.hot{color:var(--hot)}
+form{display:grid;gap:.5rem;margin-top:.75rem}
+input,button{font:inherit;padding:.6rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer}form button{background:var(--pen);color:var(--bg);border:0}
+</style>
+</head>
+<body>
+<h1 id="head"></h1>
+<p id="sub" class="dim"></p>
+<h2 id="dayTitle">Today</h2>
+<ul id="classes"></ul>
+<h2>Study tonight</h2>
+<ul id="study"></ul>
+<h2>Due soon</h2>
+<ul id="tasks"></ul>
+<form id="form">
+<input id="title" placeholder="Assignment or test, e.g. Maths sheet 3" aria-label="Assignment or test" required>
+<input id="due" type="date" aria-label="Due date" required>
+<button>Add deadline</button>
+</form>
+<p id="warn" class="hot"></p>
+<script>
+const COMMUTE=60;
+// Group A2 routine: [start, end, name]
+const WEEK={
+1:[["7:15","8:45","Assessment"],["8:45","9:30","Physics"],["10:15","11:45","Mathematics"],["11:45","13:15","Electronics"],["13:15","15:30","Electronics practical"]],
+2:[["7:15","8:45","Computer Programming"],["8:45","9:30","Mathematics"],["9:30","10:15","Physics"],["11:00","12:30","Electronics"],["12:30","14:00","Physics"]],
+3:[["7:15","8:45","Physics"],["8:45","9:30","Mathematics"],["10:15","11:00","Computer Programming"],["11:00","11:45","Electronics"],["11:45","13:15","Physics practical"]],
+4:[["7:15","8:45","Mathematics"],["8:45","10:15","Engineering Drawing"],["11:00","12:30","Computer Programming"],["12:30","14:45","Engineering Workshop"]],
+5:[["7:15","9:30","Computer practical"],["9:30","10:15","Library hour"],["11:00","14:00","Drawing practical"]]};
+// Evening subjects by weekday (0 = Sunday). Saturday is rest.
+const PLAN={0:["Revise for Monday’s assessment"],1:["Mathematics","Computer Programming"],2:["Physics","Mathematics"],3:["Electronics","Computer Programming"],4:["Engineering Drawing","Physics"],5:["Electronics","Mathematics"],6:[]};
+const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const $=id=>document.getElementById(id);
+const mins=t=>{const[h,m]=t.split(":");return h*60+ +m};
+const clock=n=>`${(Math.floor(n/60)+11)%12+1}:${String(n%60).padStart(2,"0")} ${n<720?"am":"pm"}`;
+const span=n=>n<60?`${n} min`:`${Math.floor(n/60)} h ${n%60} min`;
+let tasks=[];
+try{tasks=JSON.parse(localStorage.getItem("tasks"))||[]}catch{}
+function save(){try{localStorage.setItem("tasks",JSON.stringify(tasks))}catch{$("warn").textContent="This browser is blocking storage, so deadlines will be lost when you close the page."}}
+function row(list,left,text,cls){const li=document.createElement("li"),b=document.createElement("b"),s=document.createElement("span");b.textContent=left;s.textContent=text;li.className=cls||"";li.append(b,s);$(list).append(li);return li}
+function daysLeft(d){const[y,m,x]=d.split("-"),n=new Date();return Math.round((Date.UTC(y,m-1,x)-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)}
+const when=n=>n<0?"Overdue":n==0?"Today":n==1?"Tomorrow":`${n} days`;
+function draw(){
+  const now=new Date(),day=now.getDay(),t=now.getHours()*60+now.getMinutes();
+  ["classes","study","tasks"].forEach(i=>$(i).textContent="");
+  let show=day,later=false;
+  if(!WEEK[day]||t>=mins(WEEK[day].at(-1)[1])){later=true;do{show=(show+1)%7}while(!WEEK[show])}
+  const list=WEEK[show],first=mins(list[0][0]),end=mins(list.at(-1)[1]);
+  const next=later?list[0]:list.find(c=>t<mins(c[1]));
+  const on=!later&&t>=mins(next[0]);
+  $("head").textContent=on?`${next[2]} now`:`Next: ${next[2]}`;
+  $("sub").textContent=later?`${DAYS[show]}: leave home by ${clock(first-COMMUTE)}.`:on?`Ends in ${span(mins(next[1])-t)}.`:`Starts in ${span(mins(next[0])-t)}.${t<first?` Leave home by ${clock(first-COMMUTE)}.`:""}`;
+  $("dayTitle").textContent=later?DAYS[show]:"Today";
+  list.forEach(c=>row("classes",clock(mins(c[0])),c[2],later?"":t>=mins(c[1])?"past":t>=mins(c[0])?"now":""));
+  row("classes",clock(end+COMMUTE),"Home");
+  tasks.sort((a,b)=>a.due.localeCompare(b.due));
+  const urgent=tasks.filter(x=>daysLeft(x.due)<=2);
+  urgent.forEach(x=>row("study","First",x.title,"hot"));
+  PLAN[day].slice(0,urgent.length?1:2).forEach(s=>row("study","45 min",s));
+  if(!PLAN[day].length&&!urgent.length)row("study","Rest","No study planned today.");
+  row("study","10:00 pm","Sleep");
+  tasks.forEach((x,i)=>{const n=daysLeft(x.due),li=row("tasks",when(n),x.title,n<=2?"hot":""),btn=document.createElement("button");btn.textContent="Done";btn.onclick=()=>{tasks.splice(i,1);save();draw()};li.append(btn)});
+  if(!tasks.length)row("tasks","Nothing","Add an assignment as soon as it’s given.");
+}
+$("form").onsubmit=e=>{e.preventDefault();tasks.push({title:$("title").value,due:$("due").value});save();e.target.reset();draw()};
+draw();setInterval(draw,30000);
+</script>
+</body>
+</html>
